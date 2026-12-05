@@ -52,14 +52,29 @@ def reconcile_bank(entries: list[Entry], lines: list[BankLine], window_days: int
     # 还全部落到「银行已记、企业未记」一侧，看起来像"漏记了所有银行流水"。
     accounts_cf = tuple(a.casefold() for a in accounts)
     cash = [e for e in entries if any(a in e.account.casefold() for a in accounts_cf)]
+    # 金额倒排表：原实现对每个分录扫全部银行流水（O(n·m)，两条 800 行就是 36 万次
+    # 内层迭代、359 ms，见 notes/five-questions-2026-12-04.md）。按「分」取整建桶，
+    # 每条分录只查 q-2..q+2 五个桶；桶内仍保留原始的 `abs(...) > TOL` 精确判定，
+    # 所以匹配结果与逐条全扫完全一致（等价性由 tests/test_five_questions.py 与
+    # 30 组随机对照验证）。
+    by_amount: dict[int, list[int]] = defaultdict(list)
+    for i, b in enumerate(lines):
+        by_amount[round(b.amount * 100)].append(i)
     for e in sorted(cash, key=lambda x: x.date):
         best: tuple[int, int] | None = None
-        for i, b in enumerate(lines):
-            if i in used or abs(b.amount - e.amount) > TOL:
-                continue
-            delta = abs((b.date - e.date).days)
-            if best is None or delta < best[1]:
-                best = (i, delta)
+        q = round(e.amount * 100)
+        for key in range(q - 2, q + 3):
+            for i in by_amount.get(key, ()):
+                if i in used:
+                    continue
+                b = lines[i]
+                if abs(b.amount - e.amount) > TOL:
+                    continue
+                delta = abs((b.date - e.date).days)
+                # (delta, i) 同时比较：原实现按索引顺序扫描、取「第一个最小日期差」，
+                # 这里跨桶取候选后必须用索引做并列裁决才等价。
+                if best is None or (delta, i) < (best[1], best[0]):
+                    best = (i, delta)
         if best is None:
             res.unmatched_gl.append(e)
             continue

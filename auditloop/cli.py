@@ -113,7 +113,14 @@ def cmd_run(args: argparse.Namespace) -> int:
                 "银行流水": [f"{b.line_id} {b.date} {b.amount:,.2f} {b.memo}" for b in fixtures.bank_lines()],
                 "发票": [f"{i.invoice_id} {i.customer} {i.amount:,.2f} 到期 {i.due_date}" for i in fixtures.invoices()],
             }
-            write_workpaper(run, args.out, detail)
+            try:
+                write_workpaper(run, args.out, detail)
+            except OSError as exc:
+                # 目标目录不可写（只读盘、无权限、/proc 这类伪目录）：底稿正文已经
+                # 打印出来了，但交付物没落盘 = 这一轮没跑成，必须给 2 而不是
+                # 让 pathlib 的 traceback 决定退出码（实测见 notes/five-questions-2026-12-04.md）。
+                print(f"底稿写入失败：{args.out}（{exc}）", file=sys.stderr)
+                return 2
         else:
             print(json.dumps(run_payload(run), ensure_ascii=False, indent=2))
         return 0
@@ -124,7 +131,11 @@ def cmd_run(args: argparse.Namespace) -> int:
             "银行流水": [f"{b.line_id} {b.date} {b.amount:,.2f} {b.memo}" for b in fixtures.bank_lines()],
             "发票": [f"{i.invoice_id} {i.customer} {i.amount:,.2f} 到期 {i.due_date}" for i in fixtures.invoices()],
         }
-        p = write_workpaper(run, args.out, detail)
+        try:
+            p = write_workpaper(run, args.out, detail)
+        except OSError as exc:
+            print(f"底稿写入失败：{args.out}（{exc}）", file=sys.stderr)
+            return 2
         print(f"\n底稿已写入：{p}")
     return 0
 

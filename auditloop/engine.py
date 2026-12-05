@@ -24,6 +24,16 @@ class Step:
     rows: Callable[[], int] | None = None
 
 
+def _md_cell(value: object) -> str:
+    """markdown 表格单元格里不许出现 `|` 与换行。
+
+    上游 memo / 客户名 / 主体名带一个竖线就让整张表错列，带一个换行就能在摘要里
+    伪造出一行「结论：clean」（实测见 notes/five-questions-2026-12-04.md）。
+    底稿正文不进 Excel，所以这里只处理 markdown 输出。
+    """
+    return str(value).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+
+
 @dataclass
 class AuditRun:
     entity: str
@@ -85,7 +95,7 @@ class AuditRun:
 
     def to_markdown(self) -> str:
         lines = [
-            f"# 审计执行摘要 · {self.entity}",
+            f"# 审计执行摘要 · {_md_cell(self.entity)}",
             "",
             f"- 期末：{self.period_end}",
             f"- 结论：**{self.status}**（high 例外 {len(self.high)} 条）",
@@ -94,11 +104,12 @@ class AuditRun:
             "| --- | --- | --- | ---: |",
         ]
         for name, assertion, status, n in self.coverage():
-            lines.append(f"| {name} | {assertion} | {status} | {n} |")
+            lines.append(f"| {_md_cell(name)} | {_md_cell(assertion)} | {_md_cell(status)} | {n} |")
         if self.findings:
             lines += ["", "## 例外清单", "", "| 程序 | 认定 | 严重度 | 对象 | 说明 |", "| --- | --- | --- | --- | --- |"]
             for f in sorted(self.findings, key=lambda x: (-severity_rank(x.severity), x.check)):
-                lines.append(f"| {f.check} | {f.assertion} | {f.severity} | {f.ref} | {f.detail} |")
+                lines.append(f"| {_md_cell(f.check)} | {_md_cell(f.assertion)} | {_md_cell(f.severity)} | "
+                             f"{_md_cell(f.ref)} | {_md_cell(f.detail)} |")
         failed = [r for r in self.results if r.status == "error"]
         if failed:
             # 失败追踪必须出现在交付物里：只有 status=error 一行时，

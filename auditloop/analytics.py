@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from .models import Finding, VALUATION, EXISTENCE
@@ -38,7 +39,11 @@ def _num(v: float | None) -> float | None:
     导出表里某年缺列是常态；原实现让 None 一路进到除法，直接 TypeError，
     而同模块的 cash_conversion 又静默跳过 —— 同一份脏数据两种命运。
     """
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    # NaN / Infinity 也挡在外面：JSON 里 `NaN` 是合法字面量（json.loads 认），
+    # 一旦进来，所有比较都是 False —— 「没算出来」会被印成「判定 正常」，
+    # 而这正是 README 说的最贵的一种失败（实测见 notes/five-questions-2026-12-04.md）。
+    return v if (isinstance(v, (int, float)) and not isinstance(v, bool)
+                 and math.isfinite(v)) else None
 
 
 def _pct(cur: float | None, prev: float | None) -> float | None:

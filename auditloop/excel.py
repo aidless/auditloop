@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import zipfile
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
@@ -117,7 +118,13 @@ def _entity(ws, path: Path) -> str:
 def read_facts_xlsx(path: str | Path) -> dict:
     """读 `.xlsx`，产出与 `acme_annual.json` 同构的 dict。"""
     p = Path(path)
-    wb = load_workbook(p, data_only=True)
+    try:
+        wb = load_workbook(p, data_only=True)
+    except (zipfile.BadZipFile, KeyError) as exc:
+        # 后缀是 .xlsx 但内容不是工作簿（改名、下载被截断、导出的是 CSV）：
+        # 这是「输入不可用」而不是程序 bug，必须走 CLI 的 rc=2 分支，
+        # 否则用户看到的是 zipfile 的 traceback（实测见 notes/five-questions-2026-12-04.md）。
+        raise ValueError(f"{p} 不是可读的 Excel 工作簿（{type(exc).__name__}: {exc}）") from None
     if SHEET not in wb.sheetnames:
         raise ValueError(
             f"找不到工作表 {SHEET!r}（现有：{wb.sheetnames}）。"
